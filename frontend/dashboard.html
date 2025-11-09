@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Diabetes & BP Monitoring</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="dashboard-container">
+        <h1>Health Monitoring Dashboard</h1>
+        
+        <div class="nav-buttons">
+            <button class="btn" onclick="window.location.href='recommendations.html'">View Recommendations</button>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+
+        <div id="loading" class="loading">Loading your health data...</div>
+        <div id="noData" class="no-data" style="display: none;">No readings available. Add your first reading to see charts.</div>
+
+        <div id="chartsContainer" style="display: none;">
+            <div class="chart-container">
+                <h2>Blood Sugar Levels</h2>
+                <canvas id="bloodSugarChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h2>Blood Pressure</h2>
+                <canvas id="bloodPressureChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        let bloodSugarChart = null;
+        let bloodPressureChart = null;
+
+        // Check authentication and role
+        if (!getToken()) {
+            window.location.href = 'login.html';
+        }
+
+        // Redirect doctors to doctor dashboard
+        const role = getUserRole();
+        if (role === 'doctor') {
+            window.location.href = 'doctor-dashboard.html';
+        }
+
+        // Logout function
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+
+        // Load and display readings
+        async function loadReadings() {
+            const patientId = getPatientId();
+            if (!patientId) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const response = await dataAPI.getReadings(patientId);
+                const readings = response.data;
+
+                document.getElementById('loading').style.display = 'none';
+
+                if (readings.length === 0) {
+                    document.getElementById('noData').style.display = 'block';
+                    return;
+                }
+
+                document.getElementById('chartsContainer').style.display = 'block';
+
+                // Prepare data for charts (reverse to show chronological order)
+                const sortedReadings = readings.reverse();
+                const labels = sortedReadings.map(r => {
+                    const date = new Date(r.reading_time);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                // Blood Sugar Chart
+                const bloodSugarData = sortedReadings.map(r => r.blood_sugar).filter(v => v !== null);
+                const bloodSugarLabels = sortedReadings.filter(r => r.blood_sugar !== null).map(r => {
+                    const date = new Date(r.reading_time);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                if (bloodSugarChart) {
+                    bloodSugarChart.destroy();
+                }
+
+                const bloodSugarCtx = document.getElementById('bloodSugarChart').getContext('2d');
+                bloodSugarChart = new Chart(bloodSugarCtx, {
+                    type: 'line',
+                    data: {
+                        labels: bloodSugarLabels,
+                        datasets: [{
+                            label: 'Blood Sugar (mg/dL)',
+                            data: bloodSugarData,
+                            borderColor: 'rgb(102, 126, 234)',
+                            backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            y: {
+                                beginAtZero: false,
+                                title: {
+                                    display: true,
+                                    text: 'Blood Sugar (mg/dL)'
+                                }
+                            }
+                        }
+                    }
+                });
+
+                // Blood Pressure Chart
+                const systolicData = sortedReadings.map(r => r.systolic_bp).filter(v => v !== null);
+                const diastolicData = sortedReadings.map(r => r.diastolic_bp).filter(v => v !== null);
+                const bpLabels = sortedReadings.filter(r => r.systolic_bp !== null || r.diastolic_bp !== null).map(r => {
+                    const date = new Date(r.reading_time);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                if (bloodPressureChart) {
+                    bloodPressureChart.destroy();
+                }
+
+                const bloodPressureCtx = document.getElementById('bloodPressureChart').getContext('2d');
+                bloodPressureChart = new Chart(bloodPressureCtx, {
+                    type: 'line',
+                    data: {
+                        labels: bpLabels,
+                        datasets: [
+                            {
+                                label: 'Systolic BP (mmHg)',
+                                data: systolicData,
+                                borderColor: 'rgb(245, 87, 108)',
+                                backgroundColor: 'rgba(245, 87, 108, 0.1)',
+                                tension: 0.4,
+                                fill: true
+                            },
+                            {
+                                label: 'Diastolic BP (mmHg)',
+                                data: diastolicData,
+                                borderColor: 'rgb(102, 126, 234)',
+                                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                tension: 0.4,
+                                fill: true
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            y: {
+                                beginAtZero: false,
+                                title: {
+                                    display: true,
+                                    text: 'Blood Pressure (mmHg)'
+                                }
+                            }
+                        }
+                    }
+                });
+
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Error loading readings: ' + error.message);
+                if (error.message.includes('token') || error.message.includes('401')) {
+                    logout();
+                }
+            }
+        }
+
+        // Load data on page load
+        loadReadings();
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard - Diabetes & BP Monitoring</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <h1>Doctor Dashboard</h1>
+        
+        <div class="nav-buttons">
+            <button class="btn" onclick="window.location.href='doctor-add-patient.html'">Add New Patient</button>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+
+        <div id="loading" class="loading">Loading patients...</div>
+        <div id="noData" class="no-data" style="display: none;">No patients found. Add your first patient to get started.</div>
+
+        <div id="patientsList" style="display: none;">
+            <h2>All Patients</h2>
+            <table style="width: 100%; border-collapse: collapse; margin-top: 20px;">
+                <thead>
+                    <tr style="background: #f8f9fa; border-bottom: 2px solid #dee2e6;">
+                        <th style="padding: 12px; text-align: left;">Name</th>
+                        <th style="padding: 12px; text-align: left;">Email</th>
+                        <th style="padding: 12px; text-align: left;">Age</th>
+                        <th style="padding: 12px; text-align: left;">Gender</th>
+                        <th style="padding: 12px; text-align: left;">Contact</th>
+                        <th style="padding: 12px; text-align: left;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="patientsTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        // Check authentication and role
+        if (!getToken()) {
+            window.location.href = 'login.html';
+        }
+
+        const role = getUserRole();
+        if (role !== 'doctor') {
+            window.location.href = 'dashboard.html';
+        }
+
+        // Logout function
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+
+        // Load patients
+        async function loadPatients() {
+            try {
+                const response = await doctorAPI.getPatients();
+                const patients = response.data;
+
+                document.getElementById('loading').style.display = 'none';
+
+                if (patients.length === 0) {
+                    document.getElementById('noData').style.display = 'block';
+                    return;
+                }
+
+                document.getElementById('patientsList').style.display = 'block';
+                const tbody = document.getElementById('patientsTableBody');
+                tbody.innerHTML = '';
+
+                patients.forEach(patient => {
+                    const tr = document.createElement('tr');
+                    tr.style.borderBottom = '1px solid #dee2e6';
+                    tr.innerHTML = `
+                        <td style="padding: 12px;">${patient.name}</td>
+                        <td style="padding: 12px;">${patient.email || 'N/A'}</td>
+                        <td style="padding: 12px;">${patient.age || 'N/A'}</td>
+                        <td style="padding: 12px;">${patient.gender || 'N/A'}</td>
+                        <td style="padding: 12px;">${patient.contact || 'N/A'}</td>
+                        <td style="padding: 12px;">
+                            <button class="btn" style="padding: 6px 12px; font-size: 14px; margin-right: 5px;" onclick="viewPatient(${patient.id})">View</button>
+                            <button class="btn" style="padding: 6px 12px; font-size: 14px; margin-right: 5px;" onclick="editPatient(${patient.id})">Edit</button>
+                            <button class="btn" style="padding: 6px 12px; font-size: 14px;" onclick="addReading(${patient.id})">Add Reading</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Error loading patients: ' + error.message);
+                if (error.message.includes('token') || error.message.includes('401')) {
+                    logout();
+                }
+            }
+        }
+
+        function viewPatient(patientId) {
+            window.location.href = `doctor-patient-view.html?id=${patientId}`;
+        }
+
+        function editPatient(patientId) {
+            window.location.href = `doctor-edit-patient.html?id=${patientId}`;
+        }
+
+        function addReading(patientId) {
+            window.location.href = `doctor-add-reading.html?patientId=${patientId}`;
+        }
+
+        // Load data on page load
+        loadPatients();
+    </script>
+</body>
+</html>
+

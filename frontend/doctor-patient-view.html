@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Details - Doctor Dashboard</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="dashboard-container">
+        <h1>Patient Details</h1>
+        
+        <div class="nav-buttons">
+            <button class="btn" onclick="addReading()">Add Reading</button>
+            <button class="btn" onclick="editPatient()">Edit Patient</button>
+            <button class="btn" onclick="window.location.href='doctor-dashboard.html'">Back to Dashboard</button>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+
+        <div id="patientInfo" style="margin: 20px 0; padding: 20px; background: #f8f9fa; border-radius: 8px;">
+            <div id="loading" class="loading">Loading patient information...</div>
+        </div>
+
+        <div id="chartsContainer" style="display: none;">
+            <div class="chart-container">
+                <h2>Blood Sugar Levels</h2>
+                <canvas id="bloodSugarChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h2>Blood Pressure</h2>
+                <canvas id="bloodPressureChart"></canvas>
+            </div>
+        </div>
+
+        <div id="recommendationsContainer" style="display: none; margin-top: 30px;">
+            <h2>AI Recommendations</h2>
+            <ul id="recommendationsList" class="recommendations-list"></ul>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        let patientId = null;
+        let bloodSugarChart = null;
+        let bloodPressureChart = null;
+
+        // Check authentication and role
+        if (!getToken() || getUserRole() !== 'doctor') {
+            window.location.href = 'login.html';
+        }
+
+        // Get patient ID from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        patientId = urlParams.get('id');
+
+        if (!patientId) {
+            alert('Patient ID not found. Redirecting...');
+            window.location.href = 'doctor-dashboard.html';
+        }
+
+        // Logout function
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+
+        function addReading() {
+            window.location.href = `doctor-add-reading.html?patientId=${patientId}`;
+        }
+
+        function editPatient() {
+            window.location.href = `doctor-edit-patient.html?id=${patientId}`;
+        }
+
+        // Load patient information
+        async function loadPatientInfo() {
+            try {
+                const response = await doctorAPI.getPatient(patientId);
+                const patient = response.data;
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('patientInfo').innerHTML = `
+                    <h2>${patient.name}</h2>
+                    <p><strong>Email:</strong> ${patient.email || 'N/A'}</p>
+                    <p><strong>Age:</strong> ${patient.age || 'N/A'}</p>
+                    <p><strong>Gender:</strong> ${patient.gender || 'N/A'}</p>
+                    <p><strong>Contact:</strong> ${patient.contact || 'N/A'}</p>
+                `;
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Error loading patient: ' + error.message);
+            }
+        }
+
+        // Load readings and charts
+        async function loadReadings() {
+            try {
+                const response = await doctorAPI.getPatientReadings(patientId);
+                const readings = response.data;
+
+                if (readings.length === 0) {
+                    return;
+                }
+
+                document.getElementById('chartsContainer').style.display = 'block';
+
+                // Prepare data for charts
+                const sortedReadings = readings.reverse();
+                
+                // Blood Sugar Chart
+                const bloodSugarData = sortedReadings.map(r => r.blood_sugar).filter(v => v !== null);
+                const bloodSugarLabels = sortedReadings.filter(r => r.blood_sugar !== null).map(r => {
+                    const date = new Date(r.reading_time);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                if (bloodSugarChart) {
+                    bloodSugarChart.destroy();
+                }
+
+                if (bloodSugarData.length > 0) {
+                    const bloodSugarCtx = document.getElementById('bloodSugarChart').getContext('2d');
+                    bloodSugarChart = new Chart(bloodSugarCtx, {
+                        type: 'line',
+                        data: {
+                            labels: bloodSugarLabels,
+                            datasets: [{
+                                label: 'Blood Sugar (mg/dL)',
+                                data: bloodSugarData,
+                                borderColor: 'rgb(102, 126, 234)',
+                                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                tension: 0.4,
+                                fill: true
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            scales: {
+                                y: {
+                                    beginAtZero: false,
+                                    title: {
+                                        display: true,
+                                        text: 'Blood Sugar (mg/dL)'
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // Blood Pressure Chart
+                const systolicData = sortedReadings.map(r => r.systolic_bp).filter(v => v !== null);
+                const diastolicData = sortedReadings.map(r => r.diastolic_bp).filter(v => v !== null);
+                const bpLabels = sortedReadings.filter(r => r.systolic_bp !== null || r.diastolic_bp !== null).map(r => {
+                    const date = new Date(r.reading_time);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                if (bloodPressureChart) {
+                    bloodPressureChart.destroy();
+                }
+
+                if (systolicData.length > 0 || diastolicData.length > 0) {
+                    const bloodPressureCtx = document.getElementById('bloodPressureChart').getContext('2d');
+                    bloodPressureChart = new Chart(bloodPressureCtx, {
+                        type: 'line',
+                        data: {
+                            labels: bpLabels,
+                            datasets: [
+                                {
+                                    label: 'Systolic BP (mmHg)',
+                                    data: systolicData,
+                                    borderColor: 'rgb(245, 87, 108)',
+                                    backgroundColor: 'rgba(245, 87, 108, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                },
+                                {
+                                    label: 'Diastolic BP (mmHg)',
+                                    data: diastolicData,
+                                    borderColor: 'rgb(102, 126, 234)',
+                                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            scales: {
+                                y: {
+                                    beginAtZero: false,
+                                    title: {
+                                        display: true,
+                                        text: 'Blood Pressure (mmHg)'
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading readings:', error);
+            }
+        }
+
+        // Load recommendations
+        async function loadRecommendations() {
+            try {
+                const response = await doctorAPI.getPatientRecommendations(patientId);
+                const recommendations = response.data;
+
+                if (recommendations.length > 0) {
+                    document.getElementById('recommendationsContainer').style.display = 'block';
+                    const listElement = document.getElementById('recommendationsList');
+                    listElement.innerHTML = '';
+
+                    recommendations.forEach(rec => {
+                        const li = document.createElement('li');
+                        li.className = 'recommendation-item';
+                        
+                        const date = new Date(rec.created_at);
+                        const formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        
+                        li.innerHTML = `
+                            <div class="recommendation-text">${rec.recommendation_text}</div>
+                            <div class="recommendation-date">Generated on: ${formattedDate}</div>
+                        `;
+                        
+                        listElement.appendChild(li);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading recommendations:', error);
+            }
+        }
+
+        // Load all data
+        loadPatientInfo();
+        loadReadings();
+        loadRecommendations();
+    </script>
+</body>
+</html>
+

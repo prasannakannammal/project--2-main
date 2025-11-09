@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recommendations - Diabetes & BP Monitoring</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <h1>AI Recommendations</h1>
+        
+        <div class="nav-buttons">
+            <button class="btn" onclick="window.location.href='dashboard.html'">Back to Dashboard</button>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+
+        <div id="loading" class="loading">Loading recommendations...</div>
+        <div id="noData" class="no-data" style="display: none;">No recommendations available yet. Add some readings to get AI recommendations.</div>
+
+        <ul id="recommendationsList" class="recommendations-list" style="display: none;"></ul>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        // Check authentication and role
+        if (!getToken()) {
+            window.location.href = 'login.html';
+        }
+
+        // Redirect doctors to doctor dashboard
+        const role = getUserRole();
+        if (role === 'doctor') {
+            window.location.href = 'doctor-dashboard.html';
+        }
+
+        // Logout function
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+
+        // Load and display recommendations
+        async function loadRecommendations() {
+            const patientId = getPatientId();
+            if (!patientId) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const response = await dataAPI.getRecommendations(patientId);
+                const recommendations = response.data;
+
+                document.getElementById('loading').style.display = 'none';
+
+                if (recommendations.length === 0) {
+                    document.getElementById('noData').style.display = 'block';
+                    return;
+                }
+
+                document.getElementById('recommendationsList').style.display = 'block';
+                const listElement = document.getElementById('recommendationsList');
+                listElement.innerHTML = '';
+
+                recommendations.forEach(rec => {
+                    const li = document.createElement('li');
+                    li.className = 'recommendation-item';
+                    
+                    const date = new Date(rec.created_at);
+                    const formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    
+                    li.innerHTML = `
+                        <div class="recommendation-text">${rec.recommendation_text}</div>
+                        <div class="recommendation-date">Generated on: ${formattedDate}</div>
+                    `;
+                    
+                    listElement.appendChild(li);
+                });
+
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Error loading recommendations: ' + error.message);
+                if (error.message.includes('token') || error.message.includes('401')) {
+                    logout();
+                }
+            }
+        }
+
+        // Load data on page load
+        loadRecommendations();
+    </script>
+</body>
+</html>
+

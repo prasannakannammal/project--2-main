@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register Doctor - Diabetes & BP Monitoring</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Doctor Registration</h1>
+        <div id="alert"></div>
+        <form id="registerForm">
+            <div class="form-group">
+                <label for="name">Full Name *</label>
+                <input type="text" id="name" name="name" required>
+            </div>
+            <div class="form-group">
+                <label for="email">Email *</label>
+                <input type="email" id="email" name="email" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password *</label>
+                <input type="password" id="password" name="password" required minlength="6">
+            </div>
+            <button type="submit" class="btn">Register as Doctor</button>
+        </form>
+        <div class="link">
+            Already have an account? <a href="login.html">Login here</a>
+        </div>
+        <div class="link">
+            Register as Patient? <a href="register.html">Patient Registration</a>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const alertDiv = document.getElementById('alert');
+            alertDiv.innerHTML = '';
+            alertDiv.className = 'alert';
+
+            const formData = {
+                name: document.getElementById('name').value.trim(),
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value
+            };
+
+            try {
+                const response = await authAPI.registerDoctor(formData);
+                
+                alertDiv.className = 'alert alert-success';
+                alertDiv.textContent = 'Doctor registration successful! Redirecting to login...';
+                
+                // Save token and redirect to doctor dashboard
+                if (response.token) {
+                    localStorage.setItem('token', response.token);
+                    setTimeout(() => {
+                        window.location.href = 'doctor-dashboard.html';
+                    }, 1500);
+                } else {
+                    setTimeout(() => {
+                        window.location.href = 'login.html';
+                    }, 1500);
+                }
+            } catch (error) {
+                alertDiv.className = 'alert alert-error';
+                alertDiv.textContent = error.message || 'Registration failed. Please try again.';
+            }
+        });
+    </script>
+</body>
+</html>
+
